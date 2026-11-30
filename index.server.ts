@@ -1,9 +1,16 @@
-import type { PluginServerContext } from "@getpaseo/plugin/server";
+import type {
+  PluginHookContext,
+  PluginLifecycleEvents,
+  PluginServerContext,
+} from "@getpaseo/plugin/server";
 import { failoverNowRpc, getSettingsRpc } from "./shared/contracts";
 import { DEFAULT_SETTINGS, continuitySettings, type ContinuitySettings } from "./shared/settings";
 import { classifyTurn } from "./server/classify";
 import { errorText, loadTimeline, runFailover, type FailoverResult } from "./server/failover";
 import { ContinuityState } from "./server/state";
+
+type TurnEvent = PluginLifecycleEvents["agent.turn_ended"];
+type TurnPaseo = PluginHookContext["paseo"];
 
 export default function contribute(server: PluginServerContext) {
   const settingsHandle = server.registerSettings(continuitySettings);
@@ -31,10 +38,22 @@ export default function contribute(server: PluginServerContext) {
     if (event.outcome.kind === "canceled") return;
     if (event.agent.parentAgentId !== null && !settings.includeSubagents) return;
     if (state.isHandled(event.agent.id) || state.isInFlight(event.agent.id)) return;
-
-    const classification = classifyTurn(event.outcome, event.timeline, settings.triggers);
-    if (!classification) return;
     if (!state.startInFlight(event.agent.id)) return;
+    void check(event, paseo).catch((error: unknown) => {
+      state.release(event.agent.id);
+      state.finishInFlight(event.agent.id);
+      console.error("[continuity] check crashed", event.agent.id, errorText(error));
+    });
+  });
+
+  // The daemon may send an empty timeline with agent.turn_ended; load it ourselves then.
+  async function check(event: TurnEvent, paseo: TurnPaseo) {
+    const timeline = event.timeline.length > 0 ? event.timeline : await loadTimeline(paseo, event.agent.id);
+    const classification = classifyTurn(event.outcome, timeline, settings.triggers);
+    if (!classification) {
+      state.finishInFlight(event.agent.id);
+      return;
+    }
 
     console.log("[continuity] failover triggered", {
       agentId: event.agent.id,
@@ -47,7 +66,7 @@ export default function contribute(server: PluginServerContext) {
     void runFailover(paseo, settings, state, {
       agent: event.agent,
       turnId: event.turnId,
-      timeline: event.timeline,
+      timeline,
       reason: classification.class,
       evidence: classification.evidence,
       ...(classification.resetAt === undefined ? {} : { resetAt: classification.resetAt }),
@@ -68,7 +87,7 @@ export default function contribute(server: PluginServerContext) {
       .finally(() => {
         state.finishInFlight(event.agent.id);
       });
-  });
+  }
 
   server.handle(getSettingsRpc, async (): Promise<ContinuitySettings> => {
     return settings;
