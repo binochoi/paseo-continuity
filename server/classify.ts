@@ -17,7 +17,8 @@ const QUOTA = [
   // Codex phrases it with "has been" in the middle: "The usage limit has been reached
   // (stopReason=error, model=openai-codex/gpt-6.1-sol)". Without this the failover stays blind.
   /usage limit\b[\s\S]{0,24}\breached\b/i,
-  /you(?:'|’)?ve (?:hit|reached) your (?:usage |weekly |daily |monthly |session )?limit/i,
+  // Claude Code puts any qualifier before "limit": "5-hour", "session", "weekly", ...
+  /you(?:'|’)?ve (?:hit|reached) your [\w -]{0,24}limit/i,
   /out of credits/i,
   /credit balance is too low/i,
   /quota (?:exceeded|exhausted)/i,

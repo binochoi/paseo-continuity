@@ -47,6 +47,15 @@ describe("classifyTurn", () => {
     expect(result?.resetAt).toBe(1_759_300_000_000);
   });
 
+  it.each([
+    "You've hit your 5-hour limit · resets 7am (Asia/Seoul)",
+    "You've hit your session limit · resets 9pm (Asia/Seoul)",
+  ])("detects the Claude Code limit line %s", (text) => {
+    const result = classifyTurn(completed, [user("fix it"), assistant(text)], ALL);
+    expect(result?.class).toBe("quota");
+    expect(result?.resetAt).toBeDefined();
+  });
+
   it("detects rate limits from an error item in the latest turn", () => {
     const result = classifyTurn(
       failed("turn failed"),
