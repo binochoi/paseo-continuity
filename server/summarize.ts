@@ -1,4 +1,5 @@
-import type { PaseoApi } from "@getpaseo/client";
+import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+type PaseoApi = PluginHandlerContext["paseo"];
 import type { AgentTimelineItem } from "@getpaseo/protocol/agent-types";
 import type { ContinuitySettings } from "../shared/settings";
 import { LABEL } from "../shared/labels";
